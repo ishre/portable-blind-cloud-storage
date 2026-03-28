@@ -13,6 +13,14 @@ const ALGORITHM: string = "AES-GCM";
 const KEY_LENGTH: number = 256; // bits
 
 /**
+ * Web Crypto typings expect `BufferSource` (`ArrayBuffer` / views over `ArrayBuffer`).
+ * `Uint8Array` is modeled as `Uint8Array<ArrayBufferLike>` in newer TypeScript DOM libs, which does not assign to `BufferSource`.
+ */
+function uint8ToBufferSource(view: Uint8Array): BufferSource {
+  return view as unknown as BufferSource;
+}
+
+/**
  * Encrypts data using AES-256-GCM.
  * 
  * Protocol:
@@ -50,7 +58,7 @@ export async function encrypt(
   try {
     cryptoKey = await crypto.subtle.importKey(
       "raw",
-      itemKey,
+      uint8ToBufferSource(itemKey),
       { name: ALGORITHM, length: KEY_LENGTH },
       false, // not extractable
       ["encrypt"]
@@ -67,11 +75,11 @@ export async function encrypt(
     ciphertext = await crypto.subtle.encrypt(
       {
         name: ALGORITHM,
-        iv: iv,
+        iv: uint8ToBufferSource(iv),
         tagLength: 128, // 128-bit authentication tag (standard for GCM)
       },
       cryptoKey,
-      plaintext
+      uint8ToBufferSource(plaintext)
     );
   } catch (error) {
     throw new Error(
@@ -126,7 +134,7 @@ export async function decrypt(
   try {
     cryptoKey = await crypto.subtle.importKey(
       "raw",
-      itemKey,
+      uint8ToBufferSource(itemKey),
       { name: ALGORITHM, length: KEY_LENGTH },
       false, // not extractable
       ["decrypt"]
@@ -143,11 +151,11 @@ export async function decrypt(
     plaintext = await crypto.subtle.decrypt(
       {
         name: ALGORITHM,
-        iv: iv,
+        iv: uint8ToBufferSource(iv),
         tagLength: 128, // 128-bit authentication tag
       },
       cryptoKey,
-      ciphertext
+      uint8ToBufferSource(ciphertext)
     );
   } catch (error) {
     // This will throw if:

@@ -4,12 +4,13 @@
  */
 
 import { uint8ArrayToBase64, base64ToUint8Array } from "./encoding";
+import {
+  describeKeyServerError,
+  getKeyServerBaseUrl,
+  getKeyServerFetchBase,
+} from "./keyServerConfig";
 
-// Get key server URL from environment variable (client-side)
-// Defaults to localhost for development
-const KEY_SERVER_BASE_URL: string =
-  process.env.NEXT_PUBLIC_KEY_SERVER_URL || "http://127.0.0.1:9000";
-const KEY_SERVER_URL: string = `${KEY_SERVER_BASE_URL}/oprf/evaluate`;
+const KEY_SERVER_URL: string = `${getKeyServerFetchBase()}/oprf/evaluate`;
 
 /**
  * Response structure from the key server.
@@ -24,16 +25,19 @@ interface OprfResponse {
  * 
  * Protocol:
  * 1. Send blinded element (compressed Ristretto point, 32 bytes) as base64
- * 2. Server applies identity-bound secret and returns evaluated point
+ * 2. Server applies identity-bound secret (from JWT token) and returns evaluated point
  * 3. Return evaluated point as Uint8Array (32 bytes)
  * 
- * @param userId - User identifier for identity binding
+ * Security: Identity is extracted from JWT token in Authorization header.
+ * Client-provided user_id is NO LONGER accepted (prevents identity spoofing).
+ * 
+ * @param jwtToken - JWT token containing authenticated user identity (Bearer token)
  * @param blindedElement - Blinded Ristretto point (32 bytes, compressed)
  * @returns Evaluated Ristretto point from server (32 bytes, compressed)
  * @throws Error if server request fails or response is invalid
  */
 export async function callKeyServer(
-  userId: string,
+  jwtToken: string,
   blindedElement: Uint8Array
 ): Promise<Uint8Array> {
   if (blindedElement.length !== 32) {
@@ -42,8 +46,8 @@ export async function callKeyServer(
     );
   }
 
-  if (!userId || userId.trim().length === 0) {
-    throw new Error("User ID cannot be empty");
+  if (!jwtToken || jwtToken.trim().length === 0) {
+    throw new Error("JWT token cannot be empty");
   }
 
   // Encode blinded element as base64
@@ -55,24 +59,25 @@ export async function callKeyServer(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "Authorization": `Bearer ${jwtToken}`,
       },
       body: JSON.stringify({
-        user_id: userId,
+        // NOTE: user_id removed - extracted from JWT token by server
         blinded_element_b64: blindedElementB64,
       }),
     });
   } catch (error) {
+    const msg: string =
+      error instanceof Error ? error.message : String(error);
     throw new Error(
-      `Network error while calling key server: ${error instanceof Error ? error.message : String(error)}`
+      `Network error while calling key server (proxied; upstream ${getKeyServerBaseUrl()}): ${msg}. ` +
+        "Ensure pbcs-key-server is running and Next.js can reach it (see PBCS_KEY_SERVER_URL / NEXT_PUBLIC_KEY_SERVER_URL)."
     );
   }
 
   if (!response.ok) {
-    const statusText: string = response.statusText;
-    const statusCode: number = response.status;
-    throw new Error(
-      `Key server rejected request: HTTP ${statusCode} ${statusText}`
-    );
+    const detail: string = await describeKeyServerError(response);
+    throw new Error(`Key server rejected request: ${detail}`);
   }
 
   let data: OprfResponse;

@@ -29,13 +29,13 @@ export interface GalleryItemMetadata {
 
 /**
  * Encrypted gallery item stored in IndexedDB.
- * Contains ciphertext, IV, non-secret metadata, and optional S3 key.
+ * Contains ciphertext, IV, non-secret metadata, and optional cloud backup object key.
  */
 export interface EncryptedGalleryItem {
   metadata: GalleryItemMetadata;
   ciphertext_b64: string; // Base64-encoded ciphertext
   iv_b64: string; // Base64-encoded IV (12 bytes)
-  s3Key?: string; // Optional S3 key for backup
+  s3Key?: string; // Optional GCS object name (legacy field name; IndexedDB shape unchanged)
 }
 
 /**

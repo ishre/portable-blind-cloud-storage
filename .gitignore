@@ -24,6 +24,10 @@
 .DS_Store
 *.pem
 
+# GCP service account keys (do not commit)
+gen-lang-client-0462415686-2fa2b4317619.json
+gen-lang-client-*.json
+
 # debug
 npm-debug.log*
 yarn-debug.log*
